@@ -204,7 +204,7 @@ footer{text-align:right;padding:10px 16px 14px;font-size:11px;color:#b3b8bf;lett
       <label class="f" style="display:none">Tipo<select id="iTipo"><option>CT</option><option selected>PT</option><option>ST</option></select></label>
       <label class="f">Operario de campo<input id="iOp" required list="dlOps" placeholder="Nombre"></label>
       <label class="f">Provincia<select id="iProv"></select></label>
-      <label class="f">Fecha inspección<input id="iFecha" type="date"></label>
+      <label class="f">Fecha de campo<input id="iFecha" type="date"></label>
       <button class="btn" type="submit">＋ Añadir</button>
     </form>
     <datalist id="dlOps"></datalist>
@@ -284,7 +284,7 @@ footer{text-align:right;padding:10px 16px 14px;font-size:11px;color:#b3b8bf;lett
       <label class="f" style="flex-direction:row;align-items:center;gap:8px">Inspeccionados desde <input type="date" id="impDesde" style="width:auto"></label>
       <label class="chk"><input type="checkbox" id="impSoloNuevos" checked> Ocultar los que no se añaden (iguales o acabados en oficina)</label>
     </div>
-    <div class="imp-tabla"><table><thead><tr><th><input type="checkbox" id="impTodos" checked></th><th>Nº</th><th>Provincia</th><th>Línea</th><th>Inspección</th><th>Técnico</th><th>Qué se hace</th></tr></thead><tbody id="impFilas"></tbody></table></div>
+    <div class="imp-tabla"><table><thead><tr><th><input type="checkbox" id="impTodos" checked></th><th>Nº</th><th>Provincia</th><th>Línea</th><th>Fecha de campo</th><th>Técnico</th><th>Qué se hace</th></tr></thead><tbody id="impFilas"></tbody></table></div>
     <div class="pegar-acc" style="justify-content:flex-end"><span class="msg" id="impMsg" style="flex:1"></span><button class="btn sec" id="impCancelar">Cancelar</button><button class="btn" id="impOK">Importar</button></div>
   </div>
 </div>
@@ -294,7 +294,7 @@ footer{text-align:right;padding:10px 16px 14px;font-size:11px;color:#b3b8bf;lett
 
 <script src="vendor/jszip.min.js"></script>
 <script>
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 const KEY = 'gestcd_v1';
 const FIN = 'sharepoint';
 
@@ -546,7 +546,7 @@ function cardHTML(c){
       <span class="tag prov" style="background:${col}1F;color:${col}">${esc(c.provincia)}</span>
       ${BD && !infoCD(c.numero) ? `<span class="tag rep" title="Comprueba el número: no aparece en la base de centros">⚠ No está en la BD</span>` : ''}
       ${veces>1?`<span class="tag rep" title="Este centro está ${veces} veces">⚠ Repetido ×${veces}</span>`:''}
-      ${c.fecha?`<span class="tag" title="Fecha de inspección">📅 ${fmtF(c.fecha)}</span>`:''}
+      ${c.fecha?`<span class="tag" title="Fecha de campo (inspección del parte)">📅 ${fmtF(c.fecha)}</span>`:''}
       ${done?`<span class="tag ok" data-act="abrir" data-id="${c.id}" style="cursor:pointer" title="Pulsa para cambiar la fecha de subida">☁ Subido ${fmtFull(c.pasos[FIN])}</span>`:''}
       <span class="sp"></span>
       <span class="hist">${nHechos}/${pasos.length}</span>
@@ -565,7 +565,7 @@ function cardHTML(c){
       <div class="fila">
         <label class="f" style="flex:1;min-width:130px">Operario<input data-f="operario" value="${esc(c.operario)}" list="dlOps"></label>
         <label class="f" style="flex:1;min-width:120px">Provincia<select data-f="provincia">${S.provincias.map(p=>`<option ${p.nombre===c.provincia?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>
-        <label class="f" style="flex:1;min-width:120px">Fecha inspección<input type="date" data-f="fecha" value="${esc(c.fecha||'')}"></label>
+        <label class="f" style="flex:1;min-width:120px">Fecha de campo<input type="date" data-f="fecha" value="${esc(c.fecha||'')}"></label>
         ${done?`<label class="f" style="flex:1;min-width:190px">Subido a SharePoint<input type="datetime-local" data-f="subida" value="${aLocal(c.pasos[FIN])}"></label>`:''}
       </div>
       ${hist?`<div class="hist">${hist}</div>`:''}
@@ -1157,7 +1157,7 @@ document.getElementById('fileImp').onchange = async e => {
   e.target.value = '';
 };
 document.getElementById('bCSV').onclick = () => {
-  const cols = ['Nº centro','Línea','Código','Dirección','Operario','Provincia','Fecha inspección', ...S.pasos.map(p=>p.nombre), 'Subido a SharePoint','Notas'];
+  const cols = ['Nº centro','Línea','Código','Dirección','Operario','Provincia','Fecha de campo', ...S.pasos.map(p=>p.nombre), 'Subido a SharePoint','Notas'];
   const q = v => `"${String(v??'').replace(/"/g,'""')}"`;
   const filas = S.centros.map(c => {
     const aplica = pasosDe(c).map(p=>p.id);
