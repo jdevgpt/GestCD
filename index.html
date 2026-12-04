@@ -94,6 +94,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--naranja)}
 .num{font-size:19px;font-weight:800;color:var(--gris)}
 .tag{font-size:12px;padding:3px 9px;border-radius:20px;background:var(--gris-fondo);color:var(--gris)}
 .tag.prov{background:var(--naranja-claro);color:var(--naranja-osc);font-weight:600}
+.card.campo .prog,.card.campo .pasos{opacity:.45;pointer-events:none}
+.encampo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 4px;padding:8px 12px;border-radius:10px;background:#fff6e0;border:1px solid #f0cf7a;color:#6b4e00;font-size:14px}
+.encampo span{flex:1;min-width:200px}
+.chkcampo span:last-child{display:flex;align-items:center;gap:6px;font-weight:400;white-space:nowrap;padding-top:8px}
 .tag.ok{background:#e4f5eb;color:var(--ok);font-weight:700}
 .card-h .sp{flex:1}
 .mini{border:0;background:none;color:var(--gris-med);font-size:17px;padding:4px 6px;border-radius:8px}
@@ -205,6 +209,7 @@ footer{text-align:right;padding:10px 16px 14px;font-size:11px;color:#b3b8bf;lett
       <label class="f">Operario de campo<input id="iOp" required list="dlOps" placeholder="Nombre"></label>
       <label class="f">Provincia<select id="iProv"></select></label>
       <label class="f">Fecha de campo<input id="iFecha" type="date"></label>
+      <label class="f chkcampo"><span>&nbsp;</span><span><input type="checkbox" id="iCampo"> Pendiente de acabar en campo</span></label>
       <button class="btn" type="submit">＋ Añadir</button>
     </form>
     <datalist id="dlOps"></datalist>
@@ -225,6 +230,7 @@ footer{text-align:right;padding:10px 16px 14px;font-size:11px;color:#b3b8bf;lett
   <div class="filtros">
     <div class="tabs" id="tabs">
       <button data-v="pend" class="on">Pendientes</button>
+      <button data-v="campo" title="Pendientes de acabar en campo: no se gestionan hasta marcarlos como acabados">🚧 En campo <span id="nCampo"></span></button>
       <button data-v="done">Completados</button>
       <button data-v="all">Todos</button>
     </div>
@@ -294,7 +300,7 @@ footer{text-align:right;padding:10px 16px 14px;font-size:11px;color:#b3b8bf;lett
 
 <script src="vendor/jszip.min.js"></script>
 <script>
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.1.0';
 const KEY = 'gestcd_v1';
 const FIN = 'sharepoint';
 
@@ -430,6 +436,14 @@ function pasosDe(c){
 function hecho(c){ return !!c.pasos[FIN]; }
 
 /* ---------- Render ---------- */
+// En campo: el técnico aún no ha acabado el centro; no se gestiona en oficina hasta marcarlo como acabado en campo
+const enCampo = c => !!c.enCampo && !hecho(c);
+function enVista(c){
+  if (vista === 'all') return true;
+  if (vista === 'campo') return enCampo(c);
+  if (vista === 'pend') return !hecho(c) && !enCampo(c);
+  return hecho(c);
+}
 function render(){
   // selects provincia
   const provOpts = S.provincias.map(p => `<option>${esc(p.nombre)}</option>`).join('');
@@ -452,7 +466,8 @@ function render(){
   // stats
   const hoy = hoyISO();
   const lunes = new Date(); lunes.setHours(0,0,0,0); lunes.setDate(lunes.getDate() - ((lunes.getDay()+6)%7));
-  document.getElementById('sPend').textContent = S.centros.filter(c=>!hecho(c)).length;
+  document.getElementById('sPend').textContent = S.centros.filter(c=>!hecho(c) && !enCampo(c)).length;
+  const nC = S.centros.filter(enCampo).length; document.getElementById('nCampo').textContent = nC ? '(' + nC + ')' : '';
   document.getElementById('sHoy').textContent  = S.centros.filter(c=>hecho(c) && new Date(c.pasos[FIN]).toLocaleDateString('sv')===hoy).length;
   document.getElementById('sSem').textContent  = S.centros.filter(c=>hecho(c) && c.pasos[FIN] >= lunes.getTime()).length;
   document.getElementById('sMes').textContent  = S.centros.filter(c=>hecho(c) && enMes(c.pasos[FIN], mesSel)).length;
@@ -466,14 +481,14 @@ function render(){
   // lista
   const q = document.getElementById('fBuscar').value.trim().toLowerCase();
   let l = S.centros.filter(c =>
-    (vista==='all' || (vista==='pend' ? !hecho(c) : hecho(c))) &&
+    enVista(c) &&
     (!q || c.numero.toLowerCase().includes(q) || (c.linea||'').toLowerCase().includes(q)) &&
     (!fOp.value || c.operario === fOp.value) &&
     (!fProv.value || c.provincia === fProv.value) &&
     (!filtroMes || (hecho(c) && enMes(c.pasos[FIN], filtroMes))));
   // contador de lo que se ve
   const base = S.centros.filter(c => vista==='all' || (vista==='pend' ? !hecho(c) : hecho(c))).length;
-  const nomVista = {pend:'pendientes', done:'completados', all:'centros'}[vista];
+  const nomVista = {pend:'pendientes', campo:'pendientes de acabar en campo', done:'completados', all:'centros'}[vista];
   const fil = [];
   if (q) fil.push('«' + document.getElementById('fBuscar').value.trim() + '»');
   if (fOp.value) fil.push(fOp.value);
@@ -500,7 +515,7 @@ function render(){
 
   const cont = document.getElementById('lista');
   if (!l.length){
-    cont.innerHTML = `<div class="vacio">${vista==='pend' && !q && !fOp.value && !fProv.value ? '🎉 No hay centros pendientes' : 'No hay centros que coincidan'}</div>`;
+    cont.innerHTML = `<div class="vacio">${vista==='pend' && !q && !fOp.value && !fProv.value ? '🎉 No hay centros pendientes' : vista==='campo' && !q && !fOp.value && !fProv.value ? 'No hay centros pendientes de acabar en campo' : 'No hay centros que coincidan'}</div>`;
     return;
   }
   // conservar lo que se esté editando sin guardar
@@ -526,6 +541,7 @@ function cardHTML(c){
   const pct = Math.round(nHechos / pasos.length * 100);
   const done = hecho(c);
   const ab = abiertos.has(c.id);
+  const campo = enCampo(c);
 
   const chips = pasos.map(p => {
     const on = !!c.pasos[p.id];
@@ -538,7 +554,7 @@ function cardHTML(c){
 
   const col = colorProv(c.provincia);
   const veces = S.centros.filter(x => normCD(x.numero) === normCD(c.numero)).length;
-  return `<div class="card ${done?'done':''} ${ab?'abierta':''}" style="border-left-color:${col}">
+  return `<div class="card ${done?'done':''} ${ab?'abierta':''} ${campo?'campo':''}" style="border-left-color:${col}">
     <div class="card-h">
       <span class="num">${esc(c.numero)}</span>
       ${c.linea && esBadajoz(c.provincia)?`<span class="tag lin">⚡ ${esc(c.linea)}</span>`:''}
@@ -557,6 +573,7 @@ function cardHTML(c){
     ${c.dudaLinea && esBadajoz(c.provincia) ? `<div class="duda">⚠ La línea del parte no coincide con la base de datos. ¿Cuál dejo?
       <button class="btn sec" data-act="elegirLinea" data-id="${c.id}" data-v="parte">${esc(c.dudaLinea.parte)} <small>(parte)</small></button>
       <button class="btn sec" data-act="elegirLinea" data-id="${c.id}" data-v="bd">${esc(c.dudaLinea.bd)} <small>(base de datos)</small></button></div>` : ''}
+    ${campo ? `<div class="encampo"><span>🚧 <b>Pendiente de acabar en campo</b> · no se gestiona hasta que el técnico lo acabe</span><button class="btn" data-act="campoOK" data-id="${c.id}">✓ Acabado en campo</button></div>` : ''}
     <div class="prog"><i style="width:${pct}%"></i></div>
     <div class="pasos">${chips}</div>
     ${!ab && c.notas ? `<div class="nota-prev">📝 ${notasHTML(c.notas.length>140?c.notas.slice(0,140)+'…':c.notas)}</div>`:''}
@@ -570,6 +587,7 @@ function cardHTML(c){
       </div>
       ${hist?`<div class="hist">${hist}</div>`:''}
       <div class="fila">
+        ${!done && !campo ? `<button class="btn sec" data-act="campoPend" data-id="${c.id}" title="El técnico no lo ha acabado: se aparta a «En campo» hasta que lo marques como acabado">🚧 Pendiente de acabar en campo</button>` : ''}
         <button class="btn peligro" data-act="borrar" data-id="${c.id}">${borrarPend===c.id?'¿Seguro? Pulsa otra vez':'🗑 Borrar centro'}</button>
         <span class="sp"></span>
         <button class="btn sec" data-act="cancelarDet" data-id="${c.id}">Cancelar</button>
@@ -717,6 +735,7 @@ function campoDeTitulo(t){
   const h = sinAc(t).replace(/[^A-Z0-9]/g, '');
   if (!h) return '';
   if (/^(TC|TCO|TECNICO).*OFICINA/.test(h)) return '-';            // técnico de oficina: no se usa
+  if (/(ACABADO|TERMINADO|FINALIZADO).*CAMPO/.test(h)) return 'campo!';
   if (/(ACABADO|REVISADO|TERMINADO|FINALIZADO).*OFICINA/.test(h)) return 'oficina!';
   if (/OFICINA/.test(h)) return 'oficina';
   if (/REVIS/.test(h)) return '-';
@@ -751,8 +770,10 @@ function filasDelExcel(hojas, provPorDefecto){
       if (mapa.numero === undefined || (mapa.fecha === undefined && mapa.operario === undefined)) continue;
       for (let k = r+1; k < h.filas.length; k++){
         const f = h.filas[k] || [], o = {};
-        ['numero','provincia','linea','tipo','fecha','operario','obs','oficina'].forEach(c => { if (mapa[c] !== undefined) o[c] = f[mapa[c]]; });
+        ['numero','provincia','linea','tipo','fecha','operario','obs','oficina','campo'].forEach(c => { if (mapa[c] !== undefined) o[c] = f[mapa[c]]; });
         const d = filaParte(o, provHoja || provPorDefecto); if (!d) continue;
+        // ACABADO CAMPO: SI → acabado; NO o vacío → pendiente de acabar en campo (solo si el Excel trae esa columna)
+        if (mapa.campo !== undefined) d.campo = /^(SI|S|X|OK)$/.test(sinAc(o.campo || '')) ? 'si' : 'no';
         if (provHoja && !o.provincia) d.provincia = provHoja;
         if (mapa.oficina !== undefined) conOficina = true;
         leidas++;
@@ -774,13 +795,15 @@ function cambiosCon(c, d){
   if (op && op !== c.operario) ch.push({ k:'operario', txt:`Técnico ${c.operario||'—'} → ${op}` });
   if (prov && prov !== c.provincia) ch.push({ k:'provincia', txt:`Provincia ${c.provincia||'—'} → ${prov}` });
   if (d.oficina && !hecho(c)) ch.push({ k:'acabar', txt:'En el parte está ACABADO EN OFICINA → marcar completado' });
+  if (!hecho(c) && !d.oficina && d.campo === 'si' && c.enCampo) ch.push({ k:'campo', v:'si', txt:'ACABADO CAMPO: SÍ → sale de «En campo»' });
+  if (!hecho(c) && !d.oficina && d.campo === 'no' && !c.enCampo) ch.push({ k:'campo', v:'no', txt:'ACABADO CAMPO: NO → a «En campo»' });
   return ch;
 }
 function estadoEnGestCD(d){
   const n = normCD(d.numero);
   const ya = S.centros.filter(c => normCD(c.numero) === n).sort((a,b) => (hecho(a)-hecho(b)) || (b.creado - a.creado))[0];
-  if (!ya) return d.oficina ? ['ofi', 'Acabado en oficina · no se añade'] : ['nuevo', 'Nuevo · se añade'];
-  if (!hecho(ya) && ya.operario === 'Sin asignar') return ['kmz', 'Creado desde la app del KMZ · se completa con el parte'];
+  if (!ya) return d.oficina ? ['ofi', 'Acabado en oficina · no se añade'] : ['nuevo', d.campo === 'no' ? 'Nuevo · se añade a 🚧 En campo (ACABADO CAMPO: NO)' : 'Nuevo · se añade'];
+  if (!hecho(ya) && ya.operario === 'Sin asignar') return ['kmz', 'Creado desde la app del KMZ · se completa con el parte' + (d.campo === 'no' ? ' · 🚧 pendiente de acabar en campo' : '')];
   const ch = cambiosCon(ya, d);
   if (!ch.length) return ['igual', 'Ya está en la app · se deja igual'];
   return ['cambio', '¿Actualizar? ' + ch.map(x => x.txt).join(' · '), ya, ch];
@@ -819,7 +842,7 @@ document.getElementById('fileParte').addEventListener('change', async e => {
     const r = filasDelExcel(await leerXlsx(f), provDef);
     if (!r.filas.length){ msg.textContent = '⚠ No encuentro la tabla del parte (busco columnas con título Nº CT/CD, Fecha y Técnico).'; return; }
     msg.textContent = '';
-    impFilas = r.filas.map((d, i) => { const est = estadoEnGestCD(d); return { i, d, est, sel: est[0] === 'nuevo' || est[0] === 'kmz' }; });
+    impFilas = r.filas.map((d, i) => { const est = estadoEnGestCD(d); return { i, d, est, sel: est[0] === 'nuevo' || est[0] === 'kmz' || (est[0] === 'cambio' && est[3].some(x => x.k === 'campo')) }; });
     const d0 = new Date(); d0.setDate(1);
     // con la columna ACABADO OFICINA ya se filtra solo; sin ella (partes antiguos) se empieza por este mes
     document.getElementById('impDesde').value = r.conOficina ? '' : hoyISO().slice(0,8) + '01';
@@ -853,16 +876,18 @@ document.getElementById('impOK').onclick = () => {
         if (ch.k === 'fecha') c.fecha = x.d.fecha;
         if (ch.k === 'operario') c.operario = operarioDe(x.d.operario);
         if (ch.k === 'provincia') c.provincia = (S.provincias.find(p => sinAc(p.nombre) === sinAc(x.d.provincia)) || {}).nombre || c.provincia;
-        if (ch.k === 'acabar'){ pasosDe(c).forEach(p => { if (!c.pasos[p.id]) c.pasos[p.id] = t; }); r.gest++; }
+        if (ch.k === 'acabar'){ pasosDe(c).forEach(p => { if (!c.pasos[p.id]) c.pasos[p.id] = t; }); delete c.enCampo; r.gest++; }
+        if (ch.k === 'campo'){ if (ch.v === 'no') c.enCampo = true; else { delete c.enCampo; c.acabadoCampo = t; } r.campo = (r.campo || 0) + 1; }
       });
       if (x.d.obs) c.notas = conNotaCampo(c.notas, x.d.obs);
       r.actualizado++;
       return;
     }
     const k = altaDesdeParte(x.d); if (r[k] !== undefined) r[k]++;
+    if (x.d.campo){ const c = S.centros.filter(y => normCD(y.numero) === normCD(x.d.numero) && !hecho(y)).sort((a,b) => b.creado - a.creado)[0]; if (c){ if (x.d.campo === 'no') c.enCampo = true; else if (c.enCampo){ delete c.enCampo; c.acabadoCampo = Date.now(); } } }
   });
   guardar(); cerrarImp(); if (vista==='done') setVista('pend'); else render(); syncInformes();
-  document.getElementById('msgPegar').textContent = `➕ ${r.nuevo + r.completado} añadidos · 🔄 ${r.actualizado} actualizados` + (r.gest ? ` (${r.gest} marcados como completados)` : '');
+  document.getElementById('msgPegar').textContent = `➕ ${r.nuevo + r.completado} añadidos · 🔄 ${r.actualizado} actualizados` + (r.gest ? ` (${r.gest} marcados como completados)` : '') + (r.campo ? ` · 🚧 ${r.campo} cambiados de «En campo»` : '') + ((n => n ? ` · 🚧 ${n} en campo` : '')(S.centros.filter(enCampo).length));
   toast(`${r.nuevo + r.actualizado + r.completado + r.gest} centros del parte`);
 };
 
@@ -994,7 +1019,8 @@ document.getElementById('fNuevo').addEventListener('submit', e => {
   }
   dupOK = null; msg.textContent = '';
   const inf = infoCD(num) || {};
-  S.centros.push({id:uid(), numero:num, operario:op, provincia:prov, linea:inf.linea||'', tipo:document.getElementById('iTipo').value, codigo:inf.codigo||'', direccion:inf.direccion||'', fecha:document.getElementById('iFecha').value, notas:(obsFormulario && obsFormulario.numero === normCD(num)) ? conNotaCampo('', obsFormulario.obs) : '', pasos:{}, creado:Date.now()});
+  S.centros.push({id:uid(), numero:num, operario:op, provincia:prov, linea:inf.linea||'', tipo:document.getElementById('iTipo').value, codigo:inf.codigo||'', direccion:inf.direccion||'', fecha:document.getElementById('iFecha').value, notas:(obsFormulario && obsFormulario.numero === normCD(num)) ? conNotaCampo('', obsFormulario.obs) : '', pasos:{}, creado:Date.now(), ...(document.getElementById('iCampo').checked ? {enCampo:true} : {})});
+  document.getElementById('iCampo').checked = false;
   obsFormulario = null;
   localStorage.setItem(KEY+'_ultProv', prov);
   guardar();
@@ -1015,7 +1041,7 @@ function setVista(v){
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v===v));
   render();
 }
-document.getElementById('tabs').addEventListener('click', e => { if (e.target.dataset.v) setVista(e.target.dataset.v); });
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) setVista(b.dataset.v); });
 const fOrden = document.getElementById('fOrden');
 try{ fOrden.value = localStorage.getItem(KEY+'_orden') || 'fecha'; }catch(_){}
 fOrden.addEventListener('change', () => { try{ localStorage.setItem(KEY+'_orden', fOrden.value); }catch(_){} render(); });
@@ -1034,6 +1060,10 @@ lista.addEventListener('click', e => {
       if (p === FIN) toast(`✓ Centro ${c.numero} completado`);
     }
     guardar(); render();
+  } else if (act === 'campoOK'){
+    delete c.enCampo; c.acabadoCampo = Date.now(); guardar(); render(); toast(`Centro ${c.numero} acabado en campo → a Pendientes`);
+  } else if (act === 'campoPend'){
+    c.enCampo = true; abiertos.delete(c.id); guardar(); render(); toast(`Centro ${c.numero} → En campo`);
   } else if (act === 'guardarDet'){
     guardarDetalles(c, b.closest('.card'));
   } else if (act === 'cancelarDet'){
